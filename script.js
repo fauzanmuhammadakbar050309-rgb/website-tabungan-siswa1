@@ -1,15 +1,8 @@
 let users = []; let piket = []; let tabungan = []; let chats = []; let driveLink = "https://drive.google.com";
-let menus1 = []; let menus2 = []; let pesanan = [];
-let namaK1 = "Kelompok 1"; let namaK2 = "Kelompok 2";
-let waK1 = ""; let waK2 = "";
-let keranjang = {};
 let currentUser = JSON.parse(sessionStorage.getItem('app_current_user')) || null;
 let firebaseReady = false; let selectedSiswaTabungan = null; let selectedChatUser = null;
 let pressTimer;
 let deferredPrompt;
-
-// ================= KONSTANTA =================
-const TANGGAL_BAZAR = "26 November 2026";
 
 const defaultUsers = [
   {nama:"Administrator Utama",username:"admin",password:"123",role:"admin",status:"offline"},
@@ -133,28 +126,6 @@ function initFirebaseListeners(){
     if(currentUser && !document.getElementById('page-foto').classList.contains('hidden')) renderFotoPage();
   });
 
-  window.fbOnValue(window.fbRef(window.db, 'menus/kelompok1'), (snap) => {
-    const data = snap.val(); menus1 = data ? Object.keys(data).map(k=>({...data[k],_key:k})) : [];
-    if(currentUser && !document.getElementById('page-kelola-menu').classList.contains('hidden')) renderKelolaMenu();
-    if(!document.getElementById('page-order').classList.contains('hidden')) renderHalamanOrder();
-  });
-  window.fbOnValue(window.fbRef(window.db, 'menus/kelompok2'), (snap) => {
-    const data = snap.val(); menus2 = data ? Object.keys(data).map(k=>({...data[k],_key:k})) : [];
-    if(currentUser && !document.getElementById('page-kelola-menu').classList.contains('hidden')) renderKelolaMenu();
-    if(!document.getElementById('page-order').classList.contains('hidden')) renderHalamanOrder();
-  });
-  window.fbOnValue(window.fbRef(window.db, 'settings/kelompok1Nama'), (snap) => { namaK1 = snap.val() || "Kelompok 1"; updateLabelKelompok(); });
-  window.fbOnValue(window.fbRef(window.db, 'settings/kelompok2Nama'), (snap) => { namaK2 = snap.val() || "Kelompok 2"; updateLabelKelompok(); });
-  window.fbOnValue(window.fbRef(window.db, 'settings/waKelompok1'), (snap) => { waK1 = snap.val() || ""; });
-  window.fbOnValue(window.fbRef(window.db, 'settings/waKelompok2'), (snap) => { waK2 = snap.val() || ""; });
-
-  window.fbOnValue(window.fbRef(window.db, 'pesanan'), (snap) => {
-    const data = snap.val(); pesanan = data ? Object.keys(data).map(k=>({...data[k],_key:k})) : [];
-    if(currentUser && (currentUser.role==='admin'||currentUser.role==='developer')) {
-      if(!document.getElementById('page-pesanan').classList.contains('hidden')) renderDaftarPesanan();
-    }
-  });
-
   document.getElementById('loading-overlay').classList.add('hidden');
 
   if(currentUser){
@@ -227,8 +198,6 @@ function inisialisasiSesiUI(){
   document.getElementById('menu-akun-btn').classList.toggle('hidden',!isDev);
   document.getElementById('menu-inbox').classList.toggle('hidden',!isDev);
   document.getElementById('menu-helpdesk').classList.toggle('hidden',isDev);
-  document.getElementById('menu-pesanan').classList.toggle('hidden',!isAdminOrDev);
-  document.getElementById('menu-kelola-menu').classList.toggle('hidden',!isAdminOrDev);
   ['admin-piket-form','admin-foto-form'].forEach(id=>document.getElementById(id).classList.toggle('hidden',!isDev));
   document.getElementById('tabungan-admin-view').classList.toggle('hidden',!isAdminOrDev);
   document.getElementById('tabungan-siswa-view').classList.toggle('hidden',isAdminOrDev);
@@ -245,7 +214,7 @@ function showPage(pageId){
   target.classList.remove('hidden');
   document.getElementById('dots-dropdown').classList.remove('show');
 
-  if(!currentUser && pageId !== 'page-landing' && pageId !== 'page-login' && pageId !== 'page-order') {
+  if(!currentUser && pageId !== 'page-landing' && pageId !== 'page-login') {
     showPage('page-login'); return;
   }
   if(currentUser && (pageId==='page-landing' || pageId==='page-login')) {
@@ -261,9 +230,6 @@ function showPage(pageId){
   if(pageId==='page-inbox'){ markReadDev(); renderInbox(); }
   if(pageId==='page-profil')renderProfil();
   if(pageId==='page-akun')renderTabelAkun();
-  if(pageId==='page-order')renderHalamanOrder();
-  if(pageId==='page-kelola-menu')renderKelolaMenu();
-  if(pageId==='page-pesanan')renderDaftarPesanan();
 }
 
 // ================= LANDING & DASHBOARD =================
@@ -569,321 +535,6 @@ function simpanProfil(){
   currentUser.username=nu; if(np) currentUser.password=np;
   sessionStorage.setItem('app_current_user',JSON.stringify(currentUser));
   showAlert("Profil berhasil diperbarui!","✅ Berhasil"); renderProfil();
-}
-
-// ================= KELOLA MENU =================
-function updateLabelKelompok() {
-  const j1=document.getElementById('judul-menu-k1'); const j2=document.getElementById('judul-menu-k2');
-  if(j1) j1.innerText='Menu '+namaK1; if(j2) j2.innerText='Menu '+namaK2;
-  const s1=document.querySelector('#menu-kelompok option[value="1"]'); const s2=document.querySelector('#menu-kelompok option[value="2"]');
-  if(s1) s1.innerText=namaK1; if(s2) s2.innerText=namaK2;
-  const o1=document.querySelector('#filter-kelompok option[value="1"]'); const o2=document.querySelector('#filter-kelompok option[value="2"]');
-  if(o1) o1.innerText=namaK1; if(o2) o2.innerText=namaK2;
-  const oj1=document.getElementById('order-judul-k1'); const oj2=document.getElementById('order-judul-k2');
-  if(oj1) oj1.innerText=namaK1; if(oj2) oj2.innerText=namaK2;
-}
-function renderKelolaMenu(){
-  if(!currentUser) return;
-  if(currentUser.role!=='admin' && currentUser.role!=='developer') return;
-  const elN1=document.getElementById('set-nama-k1'), elN2=document.getElementById('set-nama-k2');
-  const elW1=document.getElementById('set-wa-k1'), elW2=document.getElementById('set-wa-k2');
-  if(elN1 && document.activeElement!==elN1) elN1.value = namaK1==="Kelompok 1" ? "" : namaK1;
-  if(elN2 && document.activeElement!==elN2) elN2.value = namaK2==="Kelompok 2" ? "" : namaK2;
-  if(elW1 && document.activeElement!==elW1) elW1.value=waK1;
-  if(elW2 && document.activeElement!==elW2) elW2.value=waK2;
-  updateLabelKelompok();
-  renderListMenu('list-menu-k1',menus1,1); renderListMenu('list-menu-k2',menus2,2);
-}
-function renderListMenu(cid,list,kel){
-  const b=document.getElementById(cid); if(!b)return;
-  if(list.length===0){ b.innerHTML='<p style="color:var(--dim);font-size:.85rem;">Belum ada menu.</p>'; return; }
-  b.innerHTML='';
-  list.slice().sort((a,b)=>(a.nama||'').localeCompare(b.nama||'')).forEach(m=>{
-    const status=m.tersedia?'<span style="color:#8dd694;font-size:.75rem;">✅ Tersedia</span>':'<span style="color:#ff6b6b;font-size:.75rem;">❌ Habis</span>';
-    const foto=m.foto?`<img src="${m.foto}" alt="${m.nama}" style="width:100%;height:120px;object-fit:cover;border-radius:8px;margin-bottom:8px;" onerror="this.style.display='none'">`:'';
-    b.innerHTML+=`<div style="background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;">${foto}<div style="display:flex;justify-content:space-between;align-items:start;gap:8px;"><div><div style="font-weight:bold;color:var(--white);">${m.nama}</div><div style="color:var(--cream);font-size:.85rem;">${formatRupiah(m.harga)}</div>${m.deskripsi?`<div style="color:var(--dim);font-size:.75rem;margin-top:4px;">${m.deskripsi}</div>`:''}</div>${status}</div><div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="editMenu('${m._key}',${kel})">Edit</button><button class="btn btn-secondary btn-sm" onclick="toggleMenuTersedia('${m._key}',${kel},${m.tersedia?false:true})">${m.tersedia?'Set Habis':'Set Tersedia'}</button><button class="btn btn-danger btn-sm" onclick="hapusMenu('${m._key}',${kel})">Hapus</button></div></div>`;
-  });
-}
-function simpanPengaturanKelompok(){
-  if(!currentUser)return; if(currentUser.role!=='admin'&&currentUser.role!=='developer')return;
-  const n1=document.getElementById('set-nama-k1').value.trim();
-  const n2=document.getElementById('set-nama-k2').value.trim();
-  const w1=document.getElementById('set-wa-k1').value.trim().replace(/[^0-9]/g,'');
-  const w2=document.getElementById('set-wa-k2').value.trim().replace(/[^0-9]/g,'');
-  if((w1&&w1.length<10)||(w2&&w2.length<10)){ showAlert("Nomor WA tidak valid (min. 10 digit)."); return; }
-  window.fbSet(window.fbRef(window.db,'settings/kelompok1Nama'), n1||"Kelompok 1");
-  window.fbSet(window.fbRef(window.db,'settings/kelompok2Nama'), n2||"Kelompok 2");
-  window.fbSet(window.fbRef(window.db,'settings/waKelompok1'), w1);
-  window.fbSet(window.fbRef(window.db,'settings/waKelompok2'), w2);
-  showAlert("Pengaturan kelompok disimpan.","✅ Berhasil");
-}
-function simpanMenu(){
-  if(!currentUser)return; if(currentUser.role!=='admin'&&currentUser.role!=='developer')return;
-  const kel=document.getElementById('menu-kelompok').value;
-  const nama=document.getElementById('menu-nama').value.trim();
-  const harga=parseInt(document.getElementById('menu-harga').value);
-  const foto=document.getElementById('menu-foto').value.trim();
-  const deskripsi=document.getElementById('menu-deskripsi').value.trim();
-  const tersedia=document.getElementById('menu-tersedia').checked;
-  const key=document.getElementById('edit-menu-key').value;
-  if(!nama||isNaN(harga)||harga<=0){ showAlert("Nama dan harga menu wajib diisi!"); return; }
-  const data={nama,harga,foto,deskripsi,tersedia};
-  if(key) window.fbUpdate(window.fbRef(window.db,'menus/kelompok'+kel+'/'+key),data);
-  else window.fbSet(window.fbPush(window.fbRef(window.db,'menus/kelompok'+kel)),data);
-  resetFormMenu(); showAlert("Menu disimpan.","✅ Berhasil");
-}
-function editMenu(key,kel){
-  const list=kel===1?menus1:menus2; const m=list.find(x=>x._key===key); if(!m)return;
-  document.getElementById('form-menu-title').innerText='✏️ Edit Menu';
-  document.getElementById('edit-menu-key').value=key;
-  document.getElementById('menu-kelompok').value=String(kel);
-  document.getElementById('menu-nama').value=m.nama||'';
-  document.getElementById('menu-harga').value=m.harga||'';
-  document.getElementById('menu-foto').value=m.foto||'';
-  document.getElementById('menu-deskripsi').value=m.deskripsi||'';
-  document.getElementById('menu-tersedia').checked=!!m.tersedia;
-  document.getElementById('btn-batal-menu').classList.remove('hidden');
-}
-function resetFormMenu(){
-  document.getElementById('form-menu-title').innerText='➕ Tambah Menu';
-  document.getElementById('edit-menu-key').value='';
-  document.getElementById('menu-nama').value='';
-  document.getElementById('menu-harga').value='';
-  document.getElementById('menu-foto').value='';
-  document.getElementById('menu-deskripsi').value='';
-  document.getElementById('menu-tersedia').checked=true;
-  document.getElementById('btn-batal-menu').classList.add('hidden');
-}
-function toggleMenuTersedia(key,kel,val){ window.fbUpdate(window.fbRef(window.db,'menus/kelompok'+kel+'/'+key),{tersedia:val}); }
-function hapusMenu(key,kel){ if(!confirm("Hapus menu ini?"))return; window.fbRemove(window.fbRef(window.db,'menus/kelompok'+kel+'/'+key)); }
-
-// ================= HALAMAN ORDER =================
-function renderHalamanOrder(){
-  const j1=document.getElementById('order-judul-k1'); const j2=document.getElementById('order-judul-k2');
-  if(j1) j1.innerText=namaK1; if(j2) j2.innerText=namaK2;
-  renderMenuOrder('order-list-k1',menus1,1); renderMenuOrder('order-list-k2',menus2,2);
-  renderKeranjang();
-}
-function renderMenuOrder(cid,list,kel){
-  const b=document.getElementById(cid); if(!b)return;
-  const aktif=list.filter(m=>m.tersedia);
-  if(aktif.length===0){ b.innerHTML='<p style="color:var(--dim);font-size:.85rem;">Belum ada menu tersedia.</p>'; return; }
-  b.innerHTML='';
-  aktif.slice().sort((a,b)=>(a.nama||'').localeCompare(b.nama||'')).forEach(m=>{
-    const qty=keranjang[kel+'_'+m._key]?keranjang[kel+'_'+m._key].qty:0;
-    const foto=m.foto?`<img src="${m.foto}" alt="${m.nama}" onerror="this.style.display='none'">`:`<div style="width:70px;height:70px;border-radius:8px;background:#14110f;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:1.5rem;">🍽️</div>`;
-    const kontrol=qty>0?`<div class="qty-control"><button onclick="ubahQty(${kel},'${m._key}',-1)">−</button><span class="qty-num">${qty}</span><button onclick="ubahQty(${kel},'${m._key}',1)">+</button></div>`:`<button class="btn-plus" onclick="ubahQty(${kel},'${m._key}',1)">+</button>`;
-    b.innerHTML+=`<div class="menu-card">${foto}<div class="menu-card-info"><h5>${m.nama}</h5><div class="menu-harga">${formatRupiah(m.harga)}</div>${m.deskripsi?`<div class="menu-desc">${m.deskripsi}</div>`:''}</div>${kontrol}</div>`;
-  });
-}
-function ubahQty(kel,key,delta){
-  const list=kel===1?menus1:menus2; const m=list.find(x=>x._key===key); if(!m)return;
-  const id=kel+'_'+key;
-  if(!keranjang[id]) keranjang[id]={kelompok:kel,key,nama:m.nama,harga:m.harga,qty:0};
-  keranjang[id].qty+=delta; if(keranjang[id].qty<=0) delete keranjang[id];
-  renderHalamanOrder();
-}
-function hapusDariKeranjang(id){ delete keranjang[id]; renderHalamanOrder(); }
-function hitungTotalKeranjang(){
-  let s1=0,s2=0;
-  Object.keys(keranjang).forEach(id=>{ const it=keranjang[id]; const t=it.harga*it.qty; if(it.kelompok===1)s1+=t; else s2+=t; });
-  return { sub1:s1, sub2:s2, total:s1+s2 };
-}
-function renderKeranjang(){
-  const b=document.getElementById('keranjang-list'); if(!b)return;
-  const ids=Object.keys(keranjang);
-  if(ids.length===0){ b.innerHTML='<p style="color:var(--dim);font-size:.85rem;">Keranjang masih kosong.</p>'; return; }
-  const i1=ids.filter(id=>keranjang[id].kelompok===1);
-  const i2=ids.filter(id=>keranjang[id].kelompok===2);
-  let h='';
-  if(i1.length>0){ h+=`<div class="keranjang-group"><h5>${namaK1}</h5>`; let s=0;
-    i1.forEach(id=>{const it=keranjang[id]; const t=it.harga*it.qty; s+=t; h+=`<div class="keranjang-item"><span class="nama">${it.nama} × ${it.qty}</span><span class="harga">${formatRupiah(t)}</span><button class="hapus" onclick="hapusDariKeranjang('${id}')">✕</button></div>`;});
-    h+=`<div class="keranjang-subtotal">Subtotal: ${formatRupiah(s)}</div></div>`; }
-  if(i2.length>0){ h+=`<div class="keranjang-group"><h5>${namaK2}</h5>`; let s=0;
-    i2.forEach(id=>{const it=keranjang[id]; const t=it.harga*it.qty; s+=t; h+=`<div class="keranjang-item"><span class="nama">${it.nama} × ${it.qty}</span><span class="harga">${formatRupiah(t)}</span><button class="hapus" onclick="hapusDariKeranjang('${id}')">✕</button></div>`;});
-    h+=`<div class="keranjang-subtotal">Subtotal: ${formatRupiah(s)}</div></div>`; }
-  const t=hitungTotalKeranjang();
-  h+=`<div class="keranjang-total"><span class="label">TOTAL KESELURUHAN</span><span class="nilai">${formatRupiah(t.total)}</span></div>`;
-  b.innerHTML=h;
-}
-function generateKodePesanan(){
-  const now=new Date(); const y=now.getFullYear(); const m=String(now.getMonth()+1).padStart(2,'0'); const d=String(now.getDate()).padStart(2,'0');
-  return `ORD-${y}${m}${d}-${String(Math.floor(Math.random()*900)+100)}`;
-}
-function prosesPesanan(){
-  const ids=Object.keys(keranjang);
-  if(ids.length===0){ showAlert("Keranjang masih kosong."); return; }
-  const nama=document.getElementById('order-nama').value.trim();
-  const alamat=document.getElementById('order-alamat').value.trim();
-  const hpRaw=document.getElementById('order-hp').value.trim();
-  const catatan=document.getElementById('order-catatan').value.trim();
-  if(!nama||!alamat||!hpRaw){ showAlert("Nama, Alamat/Kelas, dan No HP wajib diisi!"); return; }
-  const hp=hpRaw.replace(/[^0-9]/g,''); if(hp.length<9){ showAlert("Nomor HP tidak valid."); return; }
-  const kode=generateKodePesanan(); const waktu=new Date().toISOString();
-  const items1=ids.filter(id=>keranjang[id].kelompok===1).map(id=>{const it=keranjang[id]; return {nama:it.nama,harga:it.harga,qty:it.qty,subtotal:it.harga*it.qty};});
-  const items2=ids.filter(id=>keranjang[id].kelompok===2).map(id=>{const it=keranjang[id]; return {nama:it.nama,harga:it.harga,qty:it.qty,subtotal:it.harga*it.qty};});
-  const base={kodePesanan:kode,nama,alamat,noHp:hp,catatan,waktu,status:"baru"};
-  if(items1.length>0){ const sub1=items1.reduce((a,b)=>a+b.subtotal,0); window.fbSet(window.fbPush(window.fbRef(window.db,'pesanan')),{...base,kelompok:1,items:items1,subtotal:sub1}); }
-  if(items2.length>0){ const sub2=items2.reduce((a,b)=>a+b.subtotal,0); window.fbSet(window.fbPush(window.fbRef(window.db,'pesanan')),{...base,kelompok:2,items:items2,subtotal:sub2}); }
-  tampilkanModalOrder(kode,nama,alamat,hp,catatan,items1,items2);
-  keranjang={};
-  document.getElementById('order-nama').value=''; document.getElementById('order-alamat').value=''; document.getElementById('order-hp').value=''; document.getElementById('order-catatan').value='';
-  renderHalamanOrder();
-}
-function tampilkanModalOrder(kode,nama,alamat,hp,catatan,items1,items2){
-  const m=document.getElementById('order-modal');
-  document.getElementById('order-modal-kode').innerText='Kode: '+kode;
-  const s1=items1.reduce((a,b)=>a+b.subtotal,0); const s2=items2.reduce((a,b)=>a+b.subtotal,0); const tot=s1+s2;
-  let r='';
-  if(items1.length>0){ r+=`<div style="margin-bottom:8px;"><strong style="color:var(--brown);">${namaK1}</strong><br>`; items1.forEach(it=>{r+=`${it.nama} × ${it.qty} = ${formatRupiah(it.subtotal)}<br>`;}); r+=`Subtotal: ${formatRupiah(s1)}</div>`; }
-  if(items2.length>0){ r+=`<div style="margin-bottom:8px;"><strong style="color:var(--brown);">${namaK2}</strong><br>`; items2.forEach(it=>{r+=`${it.nama} × ${it.qty} = ${formatRupiah(it.subtotal)}<br>`;}); r+=`Subtotal: ${formatRupiah(s2)}</div>`; }
-  r+=`<div style="border-top:2px solid var(--brown);padding-top:8px;margin-top:8px;font-weight:bold;color:var(--brown);">TOTAL: ${formatRupiah(tot)}</div>`;
-  document.getElementById('order-modal-ringkasan').innerHTML=r;
-  const bb=document.getElementById('order-modal-buttons'); bb.innerHTML='';
-  if(items1.length>0){
-    const p1=buatPesanWA(kode,nama,alamat,hp,catatan,items1,s1);
-    if(waK1) bb.innerHTML+=`<a class="wa-btn k1" href="https://wa.me/${waK1}?text=${encodeURIComponent(p1)}" target="_blank" rel="noopener">📲 Kirim ke ${namaK1}</a>`;
-    else bb.innerHTML+=`<div style="color:#ff6b6b;font-size:.8rem;">⚠️ Nomor WA ${namaK1} belum diatur admin.</div>`;
-  }
-  if(items2.length>0){
-    const p2=buatPesanWA(kode,nama,alamat,hp,catatan,items2,s2);
-    if(waK2) bb.innerHTML+=`<a class="wa-btn k2" href="https://wa.me/${waK2}?text=${encodeURIComponent(p2)}" target="_blank" rel="noopener">📲 Kirim ke ${namaK2}</a>`;
-    else bb.innerHTML+=`<div style="color:#ff6b6b;font-size:.8rem;">⚠️ Nomor WA ${namaK2} belum diatur admin.</div>`;
-  }
-  m.classList.remove('hidden'); m.classList.add('show');
-}
-function tutupOrderModal(){ const m=document.getElementById('order-modal'); m.classList.remove('show'); m.classList.add('hidden'); }
-function buatPesanWA(kode,nama,alamat,hp,catatan,items,subtotal){
-  let msg=`PRE-ORDER BAZAR ${TANGGAL_BAZAR.toUpperCase()}\nKode: ${kode}\nNama: ${nama}\nAlamat/Kelas: ${alamat}\nNo HP: ${hp}\nCatatan: ${catatan||'-'}\n\nPesanan:\n`;
-  items.forEach(it=>{ msg+=`- ${it.nama} x${it.qty} = ${formatRupiah(it.subtotal)}\n`; });
-  msg+=`\nSubtotal: ${formatRupiah(subtotal)}`;
-  return msg;
-}
-
-// ================= DAFTAR PESANAN =================
-function renderDaftarPesanan(){
-  if(!currentUser) return;
-  if(currentUser.role!=='admin' && currentUser.role!=='developer') return;
-  const b=document.getElementById('pesanan-list-container'); if(!b) return;
-  const fk=document.getElementById('filter-kelompok').value;
-  const fs=document.getElementById('filter-status').value;
-  let list=pesanan.slice().sort((a,b)=>new Date(b.waktu)-new Date(a.waktu));
-  if(fk!=='all') list=list.filter(p=>String(p.kelompok)===fk);
-  if(fs!=='all') list=list.filter(p=>p.status===fs);
-
-  if(list.length===0){
-    b.innerHTML='<p style="color:var(--dim);">Tidak ada pesanan.</p>';
-    return;
-  }
-  b.innerHTML='';
-
-  const kodeCount = {};
-  pesanan.forEach(p => { kodeCount[p.kodePesanan] = (kodeCount[p.kodePesanan]||0)+1; });
-
-  list.forEach(p=>{
-    const nk = p.kelompok===1 ? namaK1 : namaK2;
-    const badge = `<span class="status-badge status-${p.status}">${labelStatus(p.status)}</span>`;
-    let ih='';
-    (p.items||[]).forEach(it=>{ ih+=`<div class="item-row"><span>${it.nama} × ${it.qty}</span><span>${formatRupiah(it.subtotal)}</span></div>`; });
-    const tgl = new Date(p.waktu).toLocaleString('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-    const totalRecord = kodeCount[p.kodePesanan] || 1;
-
-    let tombolHapusSemua = '';
-    if(totalRecord > 1){
-      tombolHapusSemua = `<button class="btn btn-danger btn-sm" onclick="hapusSemuaPesananByKode('${p.kodePesanan}')" title="Hapus semua record dengan kode ini">🗑️ Hapus Semua (${totalRecord})</button>`;
-    }
-
-    b.innerHTML+=`
-      <div class="pesanan-card">
-        <div class="pesanan-header">
-          <div>
-            <div class="kode">${p.kodePesanan} · ${nk}</div>
-            <div class="waktu">${tgl}</div>
-          </div>
-          ${badge}
-        </div>
-        <div class="pelanggan">
-          <strong>${p.nama}</strong> · ${p.alamat}<br>
-          HP: <a href="https://wa.me/${p.noHp}" target="_blank" style="color:var(--brown);text-decoration:none;">${p.noHp}</a><br>
-          Catatan: ${p.catatan||'-'}
-        </div>
-        <div class="items">
-          ${ih}
-          <div class="subtotal-row"><span>Subtotal</span><span>${formatRupiah(p.subtotal)}</span></div>
-        </div>
-        <div class="aksi">
-          <button class="btn btn-success btn-sm" onclick="ubahStatusPesanan('${p._key}','diproses')">🍳 Proses</button>
-          <button class="btn btn-primary btn-sm" onclick="ubahStatusPesanan('${p._key}','selesai')">✅ Selesai</button>
-          <button class="btn btn-danger btn-sm" onclick="ubahStatusPesanan('${p._key}','dibatalkan')">❌ Batal</button>
-          <button class="btn btn-secondary btn-sm" onclick="waTerimaKasih('${p._key}')">🙏 Terima Kasih</button>
-          <button class="btn btn-secondary btn-sm" onclick="waIngatkanBazar('${p._key}')" style="border-color:var(--brown);">📅 Ingatkan Bazar</button>
-          <button class="btn btn-danger btn-sm" onclick="hapusPesanan('${p._key}')" style="margin-left:auto;">🗑️ Hapus</button>
-          ${tombolHapusSemua}
-        </div>
-      </div>`;
-  });
-}
-
-function labelStatus(s){
-  return s==='baru'?'Baru':s==='diproses'?'Diproses':s==='selesai'?'Selesai':s==='dibatalkan'?'Dibatalkan':s;
-}
-
-function ubahStatusPesanan(key,status){
-  const p=pesanan.find(x=>x._key===key); if(!p) return;
-  window.fbUpdate(window.fbRef(window.db,'pesanan/'+key),{status});
-  if(status==='diproses'){
-    bukaWAKePelanggan(p.noHp,`Kode: ${p.kodePesanan}\nHalo ${p.nama}, pre-order Anda sudah kami terima dan sedang diproses 🍳\nPesanan bisa diambil saat bazar ${TANGGAL_BAZAR}.`);
-  } else if(status==='selesai'){
-    const nk = p.kelompok===1 ? namaK1 : namaK2;
-    let m=`Kode: ${p.kodePesanan}\nHalo ${p.nama}, pre-order Anda sudah siap.\nSilakan ambil ke ${nk} saat bazar ${TANGGAL_BAZAR}.\n\nRincian:\n`;
-    (p.items||[]).forEach(it=>{ m+=`- ${it.nama} x${it.qty} = ${formatRupiah(it.subtotal)}\n`; });
-    m+=`\nSubtotal: ${formatRupiah(p.subtotal)}\n\nTerima kasih 🙏`;
-    bukaWAKePelanggan(p.noHp,m);
-  }
-}
-
-function waTerimaKasih(key){
-  const p=pesanan.find(x=>x._key===key); if(!p) return;
-  const nk=p.kelompok===1?namaK1:namaK2;
-  bukaWAKePelanggan(p.noHp,`Kode: ${p.kodePesanan}\nTerima kasih sudah pre-order di ${nk} 🙏\nSampai jumpa di bazar ${TANGGAL_BAZAR}!`);
-}
-
-// ===== TOMBOL BARU: INGATKAN BAZAR (tanpa ubah status) =====
-function waIngatkanBazar(key){
-  const p=pesanan.find(x=>x._key===key); if(!p) return;
-  const nk=p.kelompok===1?namaK1:namaK2;
-  const m=`Kode: ${p.kodePesanan}\nHalo ${p.nama}, pre-order Anda akan tersedia di bazar ${TANGGAL_BAZAR}.\nSilakan ambil di ${nk}.\n\nTerima kasih 🙏`;
-  bukaWAKePelanggan(p.noHp,m);
-}
-
-// ===== HAPUS PESANAN =====
-function hapusPesanan(key){
-  if(!currentUser) return;
-  if(currentUser.role!=='admin' && currentUser.role!=='developer') return;
-  const p = pesanan.find(x => x._key === key);
-  if(!p) return;
-  if(!confirm(`Hapus pesanan "${p.kodePesanan}" dari ${p.nama} (${p.kelompok===1?namaK1:namaK2})?\n\nData yang dihapus tidak bisa dikembalikan.`)) return;
-  window.fbRemove(window.fbRef(window.db, 'pesanan/' + key));
-  showAlert("Pesanan berhasil dihapus.", "✅ Berhasil");
-}
-
-function hapusSemuaPesananByKode(kode){
-  if(!currentUser) return;
-  if(currentUser.role!=='admin' && currentUser.role!=='developer') return;
-  const target = pesanan.filter(p => p.kodePesanan === kode);
-  if(target.length === 0) return;
-  if(!confirm(`Hapus SEMUA (${target.length}) record pesanan dengan kode "${kode}"?\n\nIni akan menghapus pesanan dari kedua kelompok sekaligus.\nData tidak bisa dikembalikan.`)) return;
-  target.forEach(p => {
-    window.fbRemove(window.fbRef(window.db, 'pesanan/' + p._key));
-  });
-  showAlert(`${target.length} pesanan berhasil dihapus.`, "✅ Berhasil");
-}
-
-function bukaWAKePelanggan(noHp,pesan){
-  const hp=String(noHp||'').replace(/[^0-9]/g,'');
-  if(!hp){ showAlert("Nomor HP pelanggan tidak valid."); return; }
-  let wa=hp; if(wa.startsWith('0')) wa='62'+wa.slice(1);
-  window.open(`https://wa.me/${wa}?text=${encodeURIComponent(pesan)}`,'_blank');
 }
 
 // ================= ENTER UNTUK LOGIN & CHAT =================
