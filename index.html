@@ -201,9 +201,15 @@
       </div>
 
       <div id="page-tabungan" class="card page-content hidden">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <!-- HEADER DENGAN FILTER BULAN -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
           <h3 style="color:var(--cream);">💰 Data Tabungan</h3>
-          <button class="btn btn-primary btn-sm" style="width:auto;" onclick="exportCSV()">📥 Export</button>
+          <div style="display:flex;gap:8px;">
+            <select id="filter-bulan-tabungan" onchange="renderTabungan()" style="padding:8px 12px;border-radius:8px;background:var(--card2);color:white;border:1px solid var(--border);font-size:0.85rem;">
+              <option value="all">Semua Bulan</option>
+            </select>
+            <button class="btn btn-primary btn-sm" style="width:auto;" onclick="exportCSV()">📥 Export</button>
+          </div>
         </div>
 
         <div id="tabungan-admin-view">

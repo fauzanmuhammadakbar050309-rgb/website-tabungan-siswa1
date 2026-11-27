@@ -184,6 +184,8 @@ function handleLogout(){
   document.getElementById('public-menu').classList.remove('hidden');
   document.getElementById('private-menu').classList.add('hidden');
   showPage('page-landing');
+  // Hapus history saat logout agar tidak bisa back ke halaman dalam
+  history.pushState({ page: 'page-landing' }, '', window.location.pathname);
 }
 window.onload = function() {
   const saved = localStorage.getItem('remember_login');
@@ -207,7 +209,16 @@ function inisialisasiSesiUI(){
 function toggleDropdown(){document.getElementById('dots-dropdown').classList.toggle('show');}
 window.onclick=function(e){if(!e.target.matches('.dots-btn')){const d=document.getElementById('dots-dropdown');if(d&&d.classList.contains('show'))d.classList.remove('show');}};
 
-function showPage(pageId){
+// ================= SHOW PAGE & HISTORY (BACK HP) =================
+function showPage(pageId, isBackAction = false){
+  if (!isBackAction) {
+    if (pageId !== 'page-landing' && pageId !== 'page-login') {
+      history.pushState({ page: pageId }, '', '#' + pageId);
+    } else if (pageId === 'page-landing' || pageId === 'page-login') {
+      history.pushState({ page: pageId }, '', window.location.pathname);
+    }
+  }
+
   document.querySelectorAll('.page-content').forEach(el=>el.classList.add('hidden'));
   const target = document.getElementById(pageId);
   if(!target) return;
@@ -215,10 +226,10 @@ function showPage(pageId){
   document.getElementById('dots-dropdown').classList.remove('show');
 
   if(!currentUser && pageId !== 'page-landing' && pageId !== 'page-login') {
-    showPage('page-login'); return;
+    showPage('page-login', true); return;
   }
   if(currentUser && (pageId==='page-landing' || pageId==='page-login')) {
-    showPage('page-dashboard'); return;
+    showPage('page-dashboard', true); return;
   }
 
   if(pageId==='page-landing'){ initScrollReveal(); jalankanGacha(); initProgressBar(); }
@@ -231,6 +242,18 @@ function showPage(pageId){
   if(pageId==='page-profil')renderProfil();
   if(pageId==='page-akun')renderTabelAkun();
 }
+
+window.addEventListener('popstate', function(event) {
+  if (event.state && event.state.page) {
+    showPage(event.state.page, true);
+  } else {
+    if (currentUser) {
+      showPage('page-dashboard', true);
+    } else {
+      showPage('page-landing', true);
+    }
+  }
+});
 
 // ================= LANDING & DASHBOARD =================
 function renderLandingPiket() {
@@ -299,35 +322,81 @@ function simpanDriveLink(){
   window.fbSet(window.fbRef(window.db,'settings/driveLink'), l); showAlert("Link berhasil diperbarui!","✅ Berhasil");
 }
 
-// ================= TABUNGAN =================
+// ================= TABUNGAN & FILTER BULAN =================
 function formatRupiah(n){ return new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',minimumFractionDigits:0}).format(n); }
-function hitungSaldoPerSiswa(){
-  let s={}; users.forEach(u=>{if(u.role==='siswa')s[u.nama]=0;});
-  tabungan.forEach(t=>{if(s[t.nama]!==undefined)s[t.nama]+=(t.jenis==='setor'?t.nominal:-t.nominal);});
-  return s;
+
+function populateFilterBulan() {
+  const select = document.getElementById('filter-bulan-tabungan');
+  if (!select) return;
+  const bulanSet = new Set();
+  tabungan.forEach(t => {
+    const parts = t.tanggal.split(' ')[0].split('/');
+    if (parts.length === 3) bulanSet.add(`${parts[2]}-${parts[1]}`);
+  });
+  const bulanList = Array.from(bulanSet).sort().reverse();
+  const currentVal = select.value || 'all';
+  select.innerHTML = '<option value="all">Semua Bulan</option>';
+  bulanList.forEach(b => {
+    const [tahun, bulan] = b.split('-');
+    const namaBulan = new Date(tahun, parseInt(bulan) - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+    select.innerHTML += `<option value="${b}">${namaBulan}</option>`;
+  });
+  if (bulanList.includes(currentVal) || currentVal === 'all') select.value = currentVal;
 }
+
 function renderTabungan(){ if(currentUser.role==='siswa') renderTabunganSiswa(); else renderTabunganAdmin(); }
+
 function renderTabunganAdmin(){
-  const saldo=hitungSaldoPerSiswa(); let total=0; Object.values(saldo).forEach(s=>total+=s);
+  populateFilterBulan();
+  const filterBulan = document.getElementById('filter-bulan-tabungan')?.value || 'all';
+  let dataFiltered = tabungan;
+  if (filterBulan !== 'all') {
+    dataFiltered = tabungan.filter(t => {
+      const p = t.tanggal.split(' ')[0].split('/');
+      return p.length === 3 && `${p[2]}-${p[1]}` === filterBulan;
+    });
+  }
+
+  let saldo={}; users.forEach(u=>{if(u.role==='siswa')saldo[u.nama]=0;});
+  dataFiltered.forEach(t=>{if(saldo[t.nama]!==undefined)saldo[t.nama]+=(t.jenis==='setor'?t.nominal:-t.nominal);});
+
+  let total=0; Object.values(saldo).forEach(s=>total+=s);
   document.getElementById('total-semua-tabungan').innerText=formatRupiah(total);
+
   const sel=document.getElementById('tab-nama'); sel.innerHTML='';
   const ls=document.getElementById('list-siswa-tabungan'); ls.innerHTML='';
   const li=document.getElementById('list-siswa-iuran'); li.innerHTML='';
+  
   Object.keys(saldo).forEach(nama=>{
     sel.innerHTML+=`<option value="${nama}">${nama}</option>`;
     ls.innerHTML+=`<div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:15px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;" onclick="lihatRincianTabungan('${nama}')"><span style="font-weight:bold;color:var(--white);">${nama}</span><span style="color:var(--cream);font-size:.85rem;font-weight:bold;">${formatRupiah(saldo[nama])}</span></div>`;
     li.innerHTML+=`<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:.85rem;color:var(--white);cursor:pointer;"><input type="checkbox" class="check-siswa" value="${nama}"> ${nama}</label>`;
   });
+  
   if(selectedSiswaTabungan) lihatRincianTabungan(selectedSiswaTabungan);
 }
+
 function lihatRincianTabungan(nama){
   selectedSiswaTabungan=nama;
+  const filterBulan = document.getElementById('filter-bulan-tabungan')?.value || 'all';
+  let dataFiltered = tabungan.filter(t=>t.nama===nama);
+  if (filterBulan !== 'all') {
+    dataFiltered = dataFiltered.filter(t => {
+      const p = t.tanggal.split(' ')[0].split('/');
+      return p.length === 3 && `${p[2]}-${p[1]}` === filterBulan;
+    });
+  }
+
   document.getElementById('daftar-siswa-container').classList.add('hidden');
   document.getElementById('rincian-tabungan-container').classList.remove('hidden');
-  document.getElementById('rincian-nama').innerText='Rincian Tabungan: '+nama;
-  document.getElementById('rincian-saldo').innerText=formatRupiah(hitungSaldoPerSiswa()[nama]||0);
+  document.getElementById('rincian-nama').innerText='Rincian Tabungan: '+nama + (filterBulan !== 'all' ? ' (Bulan Terpilih)' : '');
+
+  let saldoBulan = 0;
+  dataFiltered.forEach(t => { saldoBulan += (t.jenis==='setor' ? t.nominal : -t.nominal); });
+  document.getElementById('rincian-saldo').innerText=formatRupiah(saldoBulan);
+
   const tb=document.getElementById('tabel-rincian-tabungan'); tb.innerHTML='';
-  tabungan.filter(t=>t.nama===nama).forEach(item=>{
+  dataFiltered.forEach(item=>{
     const n=(item.jenis==='setor'?'+ ':'- ')+formatRupiah(item.nominal);
     const cls=item.jenis==='tarik'?'color:#ff6b6b;':'color:#8dd694;';
     const ket=item.keterangan?item.keterangan:(item.jenis==='setor'?'Nabung':'Tarik');
@@ -336,6 +405,7 @@ function lihatRincianTabungan(nama){
     tb.innerHTML+=`<tr><td data-label="Tanggal">${item.tanggal}</td><td data-label="Jenis">${item.jenis==='setor'?'Setor':'Tarik'}</td><td data-label="Nominal" style="${cls}font-weight:bold;">${n}</td><td data-label="Keterangan">${ket}</td>${aksi}</tr>`;
   });
 }
+
 function kembaliKeDaftar(){
   selectedSiswaTabungan=null;
   document.getElementById('daftar-siswa-container').classList.remove('hidden');
@@ -361,16 +431,31 @@ function prosesIuran(){
   document.querySelectorAll('.check-siswa').forEach(c=>c.checked=false); toggleFormIuran();
   showAlert("Penarikan diproses untuk "+sel.length+" siswa.","✅ Berhasil");
 }
+
 function renderTabunganSiswa(){
-  const nama=currentUser.nama; document.getElementById('total-saldo-siswa').innerText=formatRupiah(hitungSaldoPerSiswa()[nama]||0);
+  populateFilterBulan();
+  const filterBulan = document.getElementById('filter-bulan-tabungan')?.value || 'all';
+  let dataFiltered = tabungan.filter(t=>t.nama===currentUser.nama);
+  if (filterBulan !== 'all') {
+    dataFiltered = dataFiltered.filter(t => {
+      const p = t.tanggal.split(' ')[0].split('/');
+      return p.length === 3 && `${p[2]}-${p[1]}` === filterBulan;
+    });
+  }
+
+  let saldo = 0;
+  dataFiltered.forEach(t => { saldo += (t.jenis==='setor' ? t.nominal : -t.nominal); });
+  document.getElementById('total-saldo-siswa').innerText=formatRupiah(saldo);
+
   const tb=document.getElementById('tabel-siswa-sendiri'); tb.innerHTML='';
-  tabungan.filter(t=>t.nama===nama).forEach(item=>{
+  dataFiltered.forEach(item=>{
     const n=(item.jenis==='setor'?'+ ':'- ')+formatRupiah(item.nominal);
     const cls=item.jenis==='tarik'?'color:#ff6b6b;':'color:#8dd694;';
     const ket=item.keterangan?item.keterangan:(item.jenis==='setor'?'Nabung':'Tarik');
     tb.innerHTML+=`<tr><td data-label="Tanggal">${item.tanggal}</td><td data-label="Jenis">${item.jenis==='setor'?'Setor':'Tarik'}</td><td data-label="Nominal" style="${cls}font-weight:bold;">${n}</td><td data-label="Keterangan">${ket}</td></tr>`;
   });
 }
+
 function hapusTransaksi(key){ if(currentUser.role!=='developer')return; if(confirm("Hapus transaksi ini?")) window.fbRemove(window.fbRef(window.db,'tabungan/'+key)); }
 function exportCSV(){
   if(tabungan.length===0){ showAlert("Tidak ada data untuk diexport."); return; }
