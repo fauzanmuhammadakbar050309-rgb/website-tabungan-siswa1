@@ -159,6 +159,37 @@ function updateNotifBadges() {
 function markReadDev() { chats.filter(c=>c.sender!=='dev'&&!c.readByDev).forEach(c=>window.fbUpdate(window.fbRef(window.db,'chats/'+c._key),{readByDev:true})); }
 function markReadUser(u) { chats.filter(c=>c.username===u&&c.sender==='dev'&&!c.readByUser).forEach(c=>window.fbUpdate(window.fbRef(window.db,'chats/'+c._key),{readByUser:true})); }
 
+// ================= DEVICE DETECTION =================
+function getNamaDevice() {
+  const ua = navigator.userAgent;
+  let os = "Unknown OS";
+  if (ua.indexOf("Android") > -1) os = "Android";
+  else if (ua.indexOf("iPhone") > -1) os = "iPhone";
+  else if (ua.indexOf("iPad") > -1) os = "iPad";
+  else if (ua.indexOf("Windows") > -1) os = "Windows";
+  else if (ua.indexOf("Mac") > -1) os = "Mac";
+  else if (ua.indexOf("Linux") > -1) os = "Linux";
+
+  let browser = "Unknown Browser";
+  if (ua.indexOf("Chrome") > -1) browser = "Chrome";
+  else if (ua.indexOf("Firefox") > -1) browser = "Firefox";
+  else if (ua.indexOf("Safari") > -1) browser = "Safari";
+
+  return `${os} - ${browser}`;
+}
+
+function catatDeviceAktif(userKey) {
+  if (!userKey) return;
+  const deviceName = getNamaDevice();
+  const deviceId = btoa(deviceName + window.screen.width + "x" + window.screen.height);
+  const waktuLogin = new Date().toISOString();
+  
+  window.fbUpdate(window.fbRef(window.db, 'users/' + userKey + '/devices/' + deviceId), {
+    namaDevice: deviceName,
+    waktuTerakhirAktif: waktuLogin
+  });
+}
+
 // ================= LOGIN/LOGOUT =================
 function handleLogin(){
   if(!firebaseReady){ showAlert("Database belum terhubung."); return; }
@@ -170,12 +201,19 @@ function handleLogin(){
   if(!found){ showAlert("Username, Password, atau Akses Masuk salah!"); return; }
   currentUser=found; sessionStorage.setItem('app_current_user',JSON.stringify(found));
   if(remember) localStorage.setItem('remember_login',JSON.stringify({u,p,r})); else localStorage.removeItem('remember_login');
-  if(found._key){ window.fbUpdate(window.fbRef(window.db,'users/'+found._key),{status:'online'}); setupPresence(found._key); }
+  
+  if(found._key){ 
+    window.fbUpdate(window.fbRef(window.db,'users/'+found._key),{status:'online'}); 
+    setupPresence(found._key); 
+    catatDeviceAktif(found._key);
+  }
+  
   document.getElementById('public-menu').classList.add('hidden');
   document.getElementById('private-menu').classList.remove('hidden');
   document.getElementById('app-section').classList.remove('hidden');
   inisialisasiSesiUI(); showPage('page-dashboard');
 }
+
 function handleLogout(){
   if(currentUser && currentUser._key) window.fbUpdate(window.fbRef(window.db,'users/'+currentUser._key),{status:'offline'});
   currentUser=null; sessionStorage.removeItem('app_current_user');
@@ -184,9 +222,9 @@ function handleLogout(){
   document.getElementById('public-menu').classList.remove('hidden');
   document.getElementById('private-menu').classList.add('hidden');
   showPage('page-landing');
-  // Hapus history saat logout agar tidak bisa back ke halaman dalam
   history.pushState({ page: 'page-landing' }, '', window.location.pathname);
 }
+
 window.onload = function() {
   const saved = localStorage.getItem('remember_login');
   if(saved) { try { const d=JSON.parse(saved); document.getElementById('login-username').value=d.u; document.getElementById('login-password').value=d.p; document.getElementById('login-role-select').value=d.r; document.getElementById('remember-me').checked=true; } catch(e){} }
@@ -483,15 +521,72 @@ function importAkunSiswa(){
   showAlert(`Import selesai!\nBerhasil: ${berhasil}\nGagal/Duplikat: ${gagal}`,"✅ Import Selesai");
   document.getElementById('import-file').value='';
 }
+
 function renderTabelAkun(){
   if(currentUser.role!=='developer')return;
   const tb=document.getElementById('tabel-akun-body'); tb.innerHTML='';
   users.forEach(u=>{
     const br=u.role==='admin'?'<span style="color:var(--brown);font-weight:bold;">Admin</span>':(u.role==='developer'?'<span style="color:#ff6b6b;font-weight:bold;">Developer</span>':'<span style="color:var(--cream);">Siswa</span>');
     const bs=u.status==='online'?'<span style="color:#8dd694;font-weight:bold;">Online</span>':'<span style="color:var(--dim);">Offline</span>';
-    tb.innerHTML+=`<tr><td data-label="Nama">${u.nama}</td><td data-label="Username">${u.username}</td><td data-label="Password">${u.password}</td><td data-label="Role">${br}</td><td data-label="Status">${bs}</td><td data-label="Aksi"><button class="btn btn-primary btn-sm" onclick="editAkun('${u._key}')">Edit</button> <button class="btn btn-danger btn-sm" onclick="hapusAkun('${u._key}')">Hapus</button></td></tr>`;
+    const jmlDevice = u.devices ? Object.keys(u.devices).length : 0;
+
+    tb.innerHTML+=`<tr>
+      <td data-label="Nama">${u.nama}</td>
+      <td data-label="Username">${u.username}</td>
+      <td data-label="Password">${u.password}</td>
+      <td data-label="Role">${br}</td>
+      <td data-label="Status">${bs} <span style="font-size:0.75rem;color:var(--brown);">(${jmlDevice} device)</span></td>
+      <td data-label="Aksi">
+        <button class="btn btn-primary btn-sm" onclick="editAkun('${u._key}')">Edit</button> 
+        <button class="btn btn-danger btn-sm" onclick="hapusAkun('${u._key}')">Hapus</button>
+        <button class="btn btn-secondary btn-sm" onclick="lihatDevice('${u._key}')">📱 Device</button>
+      </td>
+    </tr>`;
   });
 }
+
+function lihatDevice(userKey) {
+  const user = users.find(x => x._key === userKey);
+  if (!user) return;
+  
+  let htmlContent = '';
+  if (user.devices && Object.keys(user.devices).length > 0) {
+    htmlContent += `<div style="text-align:left; max-height: 250px; overflow-y: auto; padding-right: 5px;">`;
+    Object.keys(user.devices).forEach((devId) => {
+      const dev = user.devices[devId];
+      const waktu = new Date(dev.waktuTerakhirAktif).toLocaleString('id-ID');
+      
+      htmlContent += `
+        <div style="background:rgba(255,255,255,0.05); padding:10px; border-radius:8px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <div>
+            <div style="color:var(--white); font-size:0.9rem; font-weight:bold;">📱 ${dev.namaDevice}</div>
+            <div style="color:var(--dim); font-size:0.75rem;">Aktif: ${waktu}</div>
+          </div>
+          <button onclick="hapusDevice('${userKey}', '${devId}')" style="background:#7a2e2e; color:#fae3e3; border:1px solid #9e3c3c; padding:5px 10px; border-radius:5px; cursor:pointer; font-size:0.75rem; white-space:nowrap;">
+            ❌ Hapus
+          </button>
+        </div>
+      `;
+    });
+    htmlContent += `</div>`;
+  } else {
+    htmlContent = `<p style="color:var(--dim); font-size:0.9rem;">Belum ada data device untuk akun ${user.nama}.</p>`;
+  }
+
+  document.getElementById('alert-title').innerText = `📱 Device: ${user.nama}`;
+  document.getElementById('alert-message').innerHTML = htmlContent;
+  document.getElementById('custom-alert').classList.add('show');
+}
+
+function hapusDevice(userKey, deviceId) {
+  if(!currentUser || currentUser.role !== 'developer') return;
+  if(confirm("Keluarkan device ini dari akun?")) {
+    window.fbRemove(window.fbRef(window.db, 'users/' + userKey + '/devices/' + deviceId));
+    tutupAlert();
+    setTimeout(() => lihatDevice(userKey), 300); 
+  }
+}
+
 function simpanAkun(){
   if(currentUser.role!=='developer')return;
   const n=document.getElementById('akun-nama').value.trim();
